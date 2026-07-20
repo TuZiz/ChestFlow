@@ -44,6 +44,25 @@ data class HologramSettings(
     val animationEnabled: Boolean,
 )
 
+sealed interface StorageSettings {
+    data class Sqlite(val file: String) : StorageSettings
+
+    data class Mysql(
+        val host: String,
+        val port: Int,
+        val database: String,
+        val username: String,
+        val password: String,
+        val useSsl: Boolean,
+        val allowPublicKeyRetrieval: Boolean,
+        val timeoutMillis: Int,
+    ) : StorageSettings {
+        override fun toString(): String =
+            "Mysql(host=$host, port=$port, database=$database, username=$username, password=***, " +
+                "useSsl=$useSsl, allowPublicKeyRetrieval=$allowPublicKeyRetrieval, timeoutMillis=$timeoutMillis)"
+    }
+}
+
 data class PluginSettings(
     val defaultUnitPrice: Double,
     val materialPrices: Map<Material, Double>,
@@ -51,23 +70,25 @@ data class PluginSettings(
     val shopGui: GuiTemplate,
     val messages: Map<String, String>,
     val hologram: HologramSettings,
+    val storage: StorageSettings,
 ) {
     companion object {
-        private val resources = listOf("config.yml", "gui/main.yml", "gui/shop.yml", "lang/zh_cn.yml")
+        private val resources = listOf("config.yml", "prices.yml", "gui/main.yml", "gui/shop.yml", "lang/zh_cn.yml")
 
         fun load(plugin: Plugin): PluginSettings {
             installDefaults(plugin)
             val root = plugin.dataFolder.toPath()
             val config = YamlConfiguration.loadConfiguration(root.resolve("config.yml").toFile())
-            val guiConfig = loadGui(plugin, root.resolve("gui/main.yml"), "gui/main.yml", 5)
-            val shopGuiConfig = loadGui(plugin, root.resolve("gui/shop.yml"), "gui/shop.yml", 6)
+            val pricesConfig = loadPrices(plugin, root.resolve("prices.yml"))
+            val guiConfig = loadGui(plugin, root.resolve("gui/main.yml"), "gui/main.yml", 10)
+            val shopGuiConfig = loadGui(plugin, root.resolve("gui/shop.yml"), "gui/shop.yml", 8)
             val language = loadLanguage(plugin, root.resolve("lang/zh_cn.yml"))
 
-            val defaultPrice = config.getDouble("pricing.default-unit-price", 1.0).coerceAtLeast(0.01)
-            val prices = config.getConfigurationSection("pricing.material-prices")
+            val defaultPrice = pricesConfig.getDouble("fallback-unit-price", 1.0).coerceAtLeast(0.01)
+            val prices = pricesConfig.getConfigurationSection("recommended-prices")
                 ?.getKeys(false)
                 ?.mapNotNull { name ->
-                    Material.matchMaterial(name)?.let { it to config.getDouble("pricing.material-prices.$name") }
+                    Material.matchMaterial(name)?.let { it to pricesConfig.getDouble("recommended-prices.$name") }
                 }
                 ?.filter { it.second > 0.0 }
                 ?.toMap()
@@ -79,6 +100,7 @@ data class PluginSettings(
                 itemHeight = config.getDouble("hologram.item-height", 0.30).coerceIn(0.05, 1.5),
                 animationEnabled = config.getBoolean("hologram.animation.enabled", true),
             )
+            val storage = parseStorageSettings(config)
 
             val gui = parseGui(
                 guiConfig,
@@ -90,7 +112,7 @@ data class PluginSettings(
                 .filter { language.isString(it) }
                 .associateWith { language.getString(it).orEmpty() }
             require("prefix" in messages) { "lang/zh_cn.yml: 缺少 prefix" }
-            return PluginSettings(defaultPrice, prices, gui, shopGui, messages, hologram)
+            return PluginSettings(defaultPrice, prices, gui, shopGui, messages, hologram, storage)
         }
 
         private fun installDefaults(plugin: Plugin) {
@@ -190,6 +212,18 @@ data class PluginSettings(
             }
         }
 
+        private fun loadPrices(plugin: Plugin, file: java.nio.file.Path): YamlConfiguration {
+            val configured = YamlConfiguration.loadConfiguration(file.toFile())
+            if (configured.getInt("Schema-Version", 0) >= 1) return configured
+            plugin.logger.warning("检测到旧版 prices.yml，已在内存中使用 JAR 默认推荐价格；未覆盖服务器文件。")
+            val stream = requireNotNull(plugin.javaClass.classLoader.getResourceAsStream("prices.yml")) {
+                "JAR 中缺少默认资源 prices.yml"
+            }
+            return stream.use {
+                YamlConfiguration.loadConfiguration(InputStreamReader(it, Charsets.UTF_8))
+            }
+        }
+
         private fun loadLanguage(plugin: Plugin, file: java.nio.file.Path): YamlConfiguration {
             val configured = YamlConfiguration.loadConfiguration(file.toFile())
             val stream = requireNotNull(plugin.javaClass.classLoader.getResourceAsStream("lang/zh_cn.yml")) {
@@ -205,3 +239,35 @@ data class PluginSettings(
         }
     }
 }
+
+internal fun parseStorageSettings(config: YamlConfiguration): StorageSettings =
+    when (config.getString("storage.type", "sqlite").orEmpty().trim().lowercase()) {
+        "sqlite" -> {
+            val file = config.getString("storage.sqlite.file", "shops.db").orEmpty().trim()
+            require(file.isNotEmpty()) { "config.yml: storage.sqlite.file 不能为空" }
+            StorageSettings.Sqlite(file)
+        }
+        "mysql" -> {
+            val host = config.getString("storage.mysql.host", "127.0.0.1").orEmpty().trim()
+            val port = config.getInt("storage.mysql.port", 3306)
+            val database = config.getString("storage.mysql.database", "chestflow").orEmpty().trim()
+            val username = config.getString("storage.mysql.username", "root").orEmpty()
+            require(host.isNotEmpty()) { "config.yml: storage.mysql.host 不能为空" }
+            require(port in 1..65535) { "config.yml: storage.mysql.port 必须在 1-65535 之间" }
+            require(database.matches(Regex("[A-Za-z0-9_-]+"))) {
+                "config.yml: storage.mysql.database 只能包含字母、数字、下划线和连字符"
+            }
+            require(username.isNotBlank()) { "config.yml: storage.mysql.username 不能为空" }
+            StorageSettings.Mysql(
+                host = host,
+                port = port,
+                database = database,
+                username = username,
+                password = config.getString("storage.mysql.password", "").orEmpty(),
+                useSsl = config.getBoolean("storage.mysql.use-ssl", false),
+                allowPublicKeyRetrieval = config.getBoolean("storage.mysql.allow-public-key-retrieval", false),
+                timeoutMillis = config.getInt("storage.mysql.timeout-millis", 5000).coerceIn(1000, 60000),
+            )
+        }
+        else -> error("config.yml: storage.type 仅支持 sqlite 或 mysql")
+    }

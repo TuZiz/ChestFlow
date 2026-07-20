@@ -8,12 +8,17 @@ depend: [ProtocolLib]
 softdepend: [Vault]
 
 authors: [ ymxc ]
+commands:
+  chestflow:
+    description: 查看 ChestFlow 状态和使用帮助
+    usage: /chestflow [help]
+    aliases: [cf]
 permissions:
   chestflow.create:
     description: 允许创建箱子商店
     default: true
-  chestflow.trade:
-    description: 允许使用箱子商店
+  chestflow.use:
+    description: 允许使用箱子商店进行交易
     default: true
   chestflow.remove:
     description: 允许移除自己的箱子商店

@@ -31,7 +31,7 @@ class ShopTransactionService(
     private val busy = ConcurrentHashMap.newKeySet<ShopKey>()
 
     fun execute(player: Player, record: ShopRecord, requestedQuantity: Int = TradeQuoteCalculator.MIN_QUANTITY) {
-        if (!player.hasPermission("chestflow.trade")) {
+        if (!player.hasPermission("chestflow.use")) {
             messages.send(player, "permission.trade")
             return
         }

@@ -13,6 +13,7 @@ import ym.chestFlow.platform.PlayerScheduler
 import ym.chestFlow.service.PriceService
 import ym.chestFlow.service.ShopTransactionService
 import ym.chestFlow.sign.ShopSignService
+import ym.chestFlow.storage.JdbcShopStorage
 import ym.chestFlow.storage.ShopRepository
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -37,6 +38,11 @@ class ChestFlow : JavaPlugin() {
         dispatcher = AsyncDispatcher(this)
         val economy = VaultEconomyGateway.discover(this)
         val protocol = ProtocolLibrary.getProtocolManager()
+        val commandHandler = ChestFlowCommand({ runtime }, failed::get)
+        requireNotNull(getCommand("chestflow")) { "plugin.yml 缺少 chestflow 命令声明" }.apply {
+            setExecutor(commandHandler)
+            tabCompleter = commandHandler
+        }
         server.pluginManager.registerEvents(ChestFlowListener({ runtime }, failed::get), this)
 
         dispatcher.execute {
@@ -44,7 +50,16 @@ class ChestFlow : JavaPlugin() {
                 val settings = PluginSettings.load(this)
                 val messages = MessageService(settings.messages)
                 val prices = PriceService(settings.defaultUnitPrice, settings.materialPrices)
-                val repository = ShopRepository(dataFolder.toPath().resolve("shops.yml"), dispatcher).apply { load() }
+                val storage = JdbcShopStorage.create(dataFolder.toPath(), settings.storage)
+                val repository = ShopRepository(storage, dataFolder.toPath().resolve("shops.yml"), dispatcher)
+                val loadReport = repository.load()
+                logger.info("ChestFlow 存储=${repository.storageDescription}，已加载商店=${loadReport.count}")
+                if (loadReport.migratedFromYaml > 0) {
+                    logger.info("已从 shops.yml 迁移 ${loadReport.migratedFromYaml} 个商店到 SQL 存储。")
+                }
+                loadReport.legacyBackupFailure?.let { failure ->
+                    logger.warning("shops.yml 已读取，但备份重命名失败: ${failure.message}")
+                }
                 val playerScheduler = PlayerScheduler(this)
                 val signs = ShopSignService(this, repository, messages)
                 val transactions = ShopTransactionService(

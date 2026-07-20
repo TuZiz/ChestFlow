@@ -10,6 +10,8 @@ class PriceService(
 ) {
     fun unitPrice(material: Material): Double = money(prices[material] ?: defaultUnitPrice)
 
+    fun recommendedPrice(material: Material): Double? = prices[material]?.let(::money)
+
     fun totalPrice(material: Material, quantity: Int): Double = money(unitPrice(material) * quantity)
 
     fun unitPrice(totalPrice: Double, quantity: Int): Double = money(totalPrice / quantity)

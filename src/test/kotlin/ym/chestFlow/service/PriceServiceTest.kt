@@ -20,4 +20,10 @@ class PriceServiceTest {
     fun `calculates a normalized unit price`() {
         assertEquals(25.13, service.unitPrice(201.0, 8))
     }
+
+    @Test
+    fun `exposes only configured recommended prices`() {
+        assertEquals(100.0, service.recommendedPrice(Material.DIAMOND))
+        assertEquals(null, service.recommendedPrice(Material.DIRT))
+    }
 }

@@ -5,6 +5,7 @@ import net.kyori.adventure.text.format.TextDecoration
 import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.entity.Player
+import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.Inventory
 import org.bukkit.inventory.InventoryHolder
 import org.bukkit.inventory.ItemStack
@@ -43,6 +44,10 @@ class PurchaseGuiController(
     private val sessions = ConcurrentHashMap<UUID, PurchaseSession>()
 
     fun open(player: Player, record: ShopRecord, allowEdit: Boolean = false) {
+        if (!player.hasPermission("chestflow.use")) {
+            messages.send(player, "permission.trade")
+            return
+        }
         val product = decode(record.productData) ?: run {
             messages.send(player, "shop.transaction-changed")
             return
@@ -69,12 +74,20 @@ class PurchaseGuiController(
     private fun openInventory(player: Player, session: PurchaseSession) {
         val holder = PurchaseHolder(session.id)
         val type = messages.render(template.state(if (session.record.tradeType == TradeType.SELL) "sell" else "buy"))
+        val unitPrice = requireNotNull(TradeQuoteCalculator.unitPrice(session.record))
         val inventory = Bukkit.createInventory(
             holder,
             template.size,
             messages.render(
                 template.title,
-                components = mapOf("trade_type" to type, "item" to session.product.effectiveName()),
+                components = mapOf(
+                    "trade_type" to type,
+                    "item" to session.product.effectiveName(),
+                    "unit_payment" to messages.component(
+                        "payment.vault",
+                        mapOf("price" to unitPrice.toBigDecimal().stripTrailingZeros().toPlainString()),
+                    ),
+                ),
             ),
         )
         holder.backingInventory = inventory
@@ -82,15 +95,25 @@ class PurchaseGuiController(
         player.openInventory(inventory)
     }
 
-    fun handleClick(player: Player, sessionId: UUID, rawSlot: Int) {
+    fun handleClick(player: Player, sessionId: UUID, rawSlot: Int, click: ClickType) {
         val session = sessions[player.uniqueId]?.takeIf { it.id == sessionId } ?: return
         when (template.slots[rawSlot]?.action ?: GuiAction.NONE) {
             GuiAction.PURCHASE_DECREASE -> {
-                session.quantity = (session.quantity - 1).coerceAtLeast(TradeQuoteCalculator.MIN_QUANTITY)
+                session.quantity = adjustQuantity(
+                    session.quantity,
+                    TradeQuoteCalculator.maxQuantity(session.record),
+                    increase = false,
+                    click,
+                )
                 render(player.openInventory.topInventory, session)
             }
             GuiAction.PURCHASE_INCREASE -> {
-                session.quantity = (session.quantity + 1).coerceAtMost(TradeQuoteCalculator.maxQuantity(session.record))
+                session.quantity = adjustQuantity(
+                    session.quantity,
+                    TradeQuoteCalculator.maxQuantity(session.record),
+                    increase = true,
+                    click,
+                )
                 render(player.openInventory.topInventory, session)
             }
             GuiAction.PURCHASE_CONFIRM -> confirm(player, session)

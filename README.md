@@ -13,7 +13,7 @@ ChestFlow 是一个面向 Paper/Folia 的 Kotlin 箱子商店插件。玩家可�
 - 店主右键商店箱子仍可正常管理箱内库存
 - ProtocolLib 客户端悬浮商品、商品名称、价格与库存信息
 - 玩家进服、传送、重生及客户端实体丢失后的悬浮物自动恢复
-- 商店数据异步保存，使用临时文件原子替换
+- 商店数据异步保存，默认使用本地 SQLite，并可切换 MySQL
 - 支持 Folia 调度模型
 
 ## 运行要求
@@ -22,6 +22,9 @@ ChestFlow 是一个面向 Paper/Folia 的 Kotlin 箱子商店插件。玩家可�
 - Paper/Folia 26.1
 - ProtocolLib 5.4.0 或兼容版本（必需）
 - Vault 及一个 Vault 兼容经济插件（金币交易必需）
+- 使用 MySQL 时需要 MySQL Server 8.0 或更高版本
+
+SQLite JDBC 在 Java 25 上可能输出原生访问警告，可在服务端 JVM 启动参数中加入 `--enable-native-access=ALL-UNNAMED` 消除该警告。
 
 ## 安装
 
@@ -61,20 +64,62 @@ ChestFlow 是一个面向 Paper/Folia 的 Kotlin 箱子商店插件。玩家可�
 
 | 路径 | 用途 |
 | --- | --- |
-| `plugins/ChestFlow/config.yml` | 推荐价格、全息显示范围与刷新设置 |
+| `plugins/ChestFlow/config.yml` | 全息显示范围与刷新设置 |
+| `plugins/ChestFlow/prices.yml` | 玩家可出售物品的推荐价格；未列出的物品不提供推荐价 |
 | `plugins/ChestFlow/gui/main.yml` | 创建和编辑商店 GUI |
 | `plugins/ChestFlow/gui/shop.yml` | 玩家交易 GUI |
 | `plugins/ChestFlow/lang/zh_cn.yml` | 中文消息 |
-| `plugins/ChestFlow/shops.yml` | 商店数据，由插件自动维护 |
+| `plugins/ChestFlow/shops.db` | 默认 SQLite 商店数据库，由插件自动维护 |
 
 GUI 使用 `Shape` 布局，每行必须恰好为 9 个字符。配置中的 `Schema-Version` 低于插件要求时，插件会在内存中使用 JAR 内的新布局，不会覆盖服务器上的旧文件。
+
+## 数据库存储
+
+默认配置使用本地 SQLite：
+
+```yaml
+storage:
+  type: sqlite
+  sqlite:
+    file: shops.db
+```
+
+切换 MySQL 后重启服务器：
+
+```yaml
+storage:
+  type: mysql
+  mysql:
+    host: 127.0.0.1
+    port: 3306
+    database: chestflow
+    username: chestflow
+    password: "请修改"
+    use-ssl: false
+    allow-public-key-retrieval: false
+    timeout-millis: 5000
+```
+
+MySQL 数据库需要提前创建，插件会自动创建自己的数据表。生产环境建议启用 SSL，并使用仅拥有该数据库权限的独立账号。
+
+所有 JDBC 操作都在插件专用 IO 线程执行，不会在 Paper/Folia 所有权线程阻塞。首次使用 SQL 存储时，如果数据库为空且存在旧版 `shops.yml`，插件会自动导入并将旧文件重命名为 `shops.yml.legacy-backup`。
+
+自动迁移仅针对旧版 YAML。SQLite 与 MySQL 之间切换时不会自动复制已有 SQL 数据，请先自行迁移数据库。
+
+## 命令
+
+| 命令 | 说明 |
+| --- | --- |
+| `/chestflow` | 查看插件状态和使用帮助 |
+| `/chestflow help` | 查看插件使用帮助 |
+| `/cf` | `/chestflow` 的简写 |
 
 ## 权限
 
 | 权限 | 默认值 | 说明 |
 | --- | --- | --- |
 | `chestflow.create` | 所有玩家 | 创建和编辑自己的商店 |
-| `chestflow.trade` | 所有玩家 | 使用商店进行交易 |
+| `chestflow.use` | 所有玩家 | 使用商店进行交易 |
 | `chestflow.remove` | 所有玩家 | 删除自己的商店 |
 
 ## 构建

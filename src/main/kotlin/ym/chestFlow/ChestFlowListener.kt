@@ -1,8 +1,6 @@
 package ym.chestFlow
 
 import net.kyori.adventure.text.minimessage.MiniMessage
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
-import io.papermc.paper.event.player.AsyncChatEvent
 import org.bukkit.Material
 import org.bukkit.block.Chest
 import org.bukkit.event.EventHandler
@@ -18,7 +16,6 @@ import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.event.inventory.InventoryCloseEvent
 import org.bukkit.event.inventory.InventoryDragEvent
 import org.bukkit.event.player.PlayerInteractEvent
-import org.bukkit.event.player.AsyncPlayerChatEvent
 import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
@@ -118,8 +115,8 @@ class ChestFlowListener(
         }
         event.isCancelled = true
         when (holder) {
-            is CreationHolder -> runtime()?.gui?.handleClick(player, holder.sessionId, event.rawSlot)
-            is PurchaseHolder -> runtime()?.purchaseGui?.handleClick(player, holder.sessionId, event.rawSlot)
+            is CreationHolder -> runtime()?.gui?.handleClick(player, holder.sessionId, event.rawSlot, event.click)
+            is PurchaseHolder -> runtime()?.purchaseGui?.handleClick(player, holder.sessionId, event.rawSlot, event.click)
         }
     }
 
@@ -136,28 +133,6 @@ class ChestFlowListener(
             is CreationHolder -> runtime()?.gui?.close(event.player.uniqueId, holder.sessionId)
             is PurchaseHolder -> runtime()?.purchaseGui?.close(event.player.uniqueId, holder.sessionId)
         }
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
-    fun onPriceChat(event: AsyncChatEvent) {
-        val intercepted = interceptPriceChat(
-            event.player,
-            PlainTextComponentSerializer.plainText().serialize(event.message()),
-        )
-        if (!intercepted) return
-        event.isCancelled = true
-    }
-
-    @Suppress("DEPRECATION")
-    @EventHandler(priority = EventPriority.LOWEST)
-    fun onLegacyPriceChat(event: AsyncPlayerChatEvent) {
-        if (!interceptPriceChat(event.player, event.message)) return
-        event.isCancelled = true
-    }
-
-    private fun interceptPriceChat(player: org.bukkit.entity.Player, input: String): Boolean {
-        val current = runtime() ?: return false
-        return current.gui.handlePriceChat(player, input)
     }
 
     @EventHandler

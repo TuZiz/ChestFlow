@@ -6,6 +6,7 @@ import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.block.Container
 import org.bukkit.entity.Player
+import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.Inventory
 import org.bukkit.inventory.InventoryHolder
 import org.bukkit.inventory.ItemStack
@@ -21,8 +22,6 @@ import ym.chestFlow.service.PriceService
 import ym.chestFlow.service.TradeQuoteCalculator
 import ym.chestFlow.sign.ShopSignService
 import ym.chestFlow.storage.ShopRepository
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -30,7 +29,8 @@ import java.util.concurrent.ConcurrentHashMap
 enum class GuiAction {
     NONE,
     TOGGLE_TRADE_TYPE,
-    EDIT_PRICE,
+    PRICE_DECREASE,
+    PRICE_INCREASE,
     CONFIRM,
     CANCEL,
     PURCHASE_CONFIRM,
@@ -47,7 +47,7 @@ class CreationHolder(val sessionId: UUID) : InventoryHolder {
 }
 
 private data class CreationSession(
-    val id: UUID,
+    var id: UUID,
     val playerId: UUID,
     val key: ShopKey,
     val product: ItemStack,
@@ -55,8 +55,6 @@ private data class CreationSession(
     val existingRecord: ShopRecord? = null,
     var pendingAction: GuiAction? = null,
     var customUnitPrice: Double? = null,
-    @Volatile var awaitingPrice: Boolean = false,
-    @Volatile var priceInputToken: UUID? = null,
 )
 
 class CreationGuiController(
@@ -114,23 +112,31 @@ class CreationGuiController(
     }
 
     private fun openInventory(player: Player, session: CreationSession) {
+        session.id = UUID.randomUUID()
         val holder = CreationHolder(session.id)
-        val inventory = Bukkit.createInventory(holder, template.size, messages.render(template.title, components = mapOf("mode" to modeComponent(session))))
+        val inventory = Bukkit.createInventory(holder, template.size, title(session))
         holder.backingInventory = inventory
         render(inventory, session)
         player.openInventory(inventory)
     }
 
-    fun handleClick(player: Player, sessionId: UUID, rawSlot: Int) {
+    fun handleClick(player: Player, sessionId: UUID, rawSlot: Int, click: ClickType) {
         val session = sessions[player.uniqueId]?.takeIf { it.id == sessionId } ?: return
         if (session.pendingAction != null) return
         when (template.slots[rawSlot]?.action ?: GuiAction.NONE) {
             GuiAction.NONE -> Unit
             GuiAction.TOGGLE_TRADE_TYPE -> {
                 session.tradeType = if (session.tradeType == TradeType.SELL) TradeType.BUY else TradeType.SELL
-                render(player.openInventory.topInventory, session)
+                openInventory(player, session)
             }
-            GuiAction.EDIT_PRICE -> beginPriceInput(player, session)
+            GuiAction.PRICE_DECREASE -> {
+                session.customUnitPrice = prices.normalize(adjustPrice(unitPrice(session), increase = false, click))
+                openInventory(player, session)
+            }
+            GuiAction.PRICE_INCREASE -> {
+                session.customUnitPrice = prices.normalize(adjustPrice(unitPrice(session), increase = true, click))
+                openInventory(player, session)
+            }
             GuiAction.CONFIRM -> confirm(player, session)
             GuiAction.CANCEL -> player.closeInventory()
             GuiAction.DELETE_SHOP -> deleteShop(player, session)
@@ -143,75 +149,15 @@ class CreationGuiController(
     }
 
     fun close(playerId: UUID, sessionId: UUID) {
-        sessions.computeIfPresent(playerId) { _, session ->
-            session.takeUnless { it.id == sessionId && !it.awaitingPrice }
-        }
+        val session = sessions[playerId]?.takeIf { it.id == sessionId } ?: return
+        sessions.remove(playerId, session)
     }
 
     fun removePlayer(playerId: UUID) {
         sessions.remove(playerId)
     }
 
-    fun isAwaitingPrice(playerId: UUID): Boolean = sessions[playerId]?.awaitingPrice == true
-
-    fun handlePriceChat(player: Player, input: String): Boolean {
-        val session = sessions[player.uniqueId]?.takeIf { it.awaitingPrice } ?: return false
-        val token = session.priceInputToken ?: return false
-        val normalized = input.trim()
-        val cancelled = normalized.equals("cancel", ignoreCase = true) || normalized == "取消"
-        val parsed = if (cancelled) null else parsePrice(normalized)
-        playerScheduler.execute(player) {
-            val current = sessions[player.uniqueId]
-                ?.takeIf { it.id == session.id && it.awaitingPrice && it.priceInputToken == token }
-                ?: return@execute
-            when {
-                cancelled -> {
-                    current.awaitingPrice = false
-                    current.priceInputToken = null
-                    messages.send(player, "shop.price-cancelled")
-                    openInventory(player, current)
-                }
-                parsed == null -> messages.send(player, "shop.price-invalid")
-                else -> {
-                    current.customUnitPrice = parsed
-                    current.awaitingPrice = false
-                    current.priceInputToken = null
-                    messages.send(player, "shop.price-set-unit", mapOf("price" to prices.format(parsed)))
-                    openInventory(player, current)
-                }
-            }
-        }
-        return true
-    }
-
     fun clear() = sessions.clear()
-
-    private fun beginPriceInput(player: Player, session: CreationSession) {
-        val recommended = prices.unitPrice(session.product.type)
-        val token = UUID.randomUUID()
-        session.awaitingPrice = true
-        session.priceInputToken = token
-        player.closeInventory()
-        messages.send(
-            player,
-            "shop.price-input-unit",
-            mapOf(
-                "recommended" to prices.format(recommended),
-                "current" to prices.format(unitPrice(session)),
-            ),
-        )
-        playerScheduler.executeDelayed(
-            player,
-            600L,
-            retired = { sessions.remove(player.uniqueId, session) },
-        ) {
-            val current = sessions[player.uniqueId]
-                ?.takeIf { it.id == session.id && it.awaitingPrice && it.priceInputToken == token }
-                ?: return@executeDelayed
-            sessions.remove(player.uniqueId, current)
-            messages.send(player, "shop.price-timeout")
-        }
-    }
 
     private fun confirm(player: Player, session: CreationSession) {
         if (!player.hasPermission("chestflow.create")) {
@@ -318,10 +264,10 @@ class CreationGuiController(
     }
 
     private fun render(inventory: Inventory, session: CreationSession) {
-        val recommendedPrice = prices.unitPrice(session.product.type)
+        val recommendedPrice = prices.recommendedPrice(session.product.type)
         val currentPrice = unitPrice(session)
         val text = mapOf(
-            "recommended_price" to prices.format(recommendedPrice),
+            "recommended_price" to (recommendedPrice?.let(prices::format) ?: "暂无推荐价"),
             "price" to prices.format(currentPrice),
         )
         val tradeType = messages.render(template.state(if (session.tradeType == TradeType.SELL) "sell" else "buy"))
@@ -333,7 +279,19 @@ class CreationGuiController(
         )
         template.slots.forEach { (slot, spec) ->
             if (!isConfigurationElementVisible(spec.action, editing = session.existingRecord != null)) {
-                inventory.setItem(slot, null)
+                if (spec.action == GuiAction.DELETE_SHOP) {
+                    val border = requireNotNull(template.elements['#']) {
+                        "gui/main.yml: 缺少边框元素 #"
+                    }
+                    val filler = ItemStack(border.material)
+                    filler.editMeta { meta ->
+                        meta.displayName(withoutItalics(messages.render(border.name, text, components)))
+                        meta.lore(border.lore.map { line -> withoutItalics(messages.render(line, text, components)) })
+                    }
+                    inventory.setItem(slot, filler)
+                } else {
+                    inventory.setItem(slot, null)
+                }
                 return@forEach
             }
             val pending = session.pendingAction == spec.action
@@ -368,6 +326,20 @@ class CreationGuiController(
         mapOf("price" to prices.format(totalPrice)),
     )
 
+    private fun title(session: CreationSession): Component {
+        val currentPrice = unitPrice(session)
+        val tradeType = messages.render(template.state(if (session.tradeType == TradeType.SELL) "sell" else "buy"))
+        return messages.render(
+            template.title,
+            text = mapOf("price" to prices.format(currentPrice)),
+            components = mapOf(
+                "mode" to modeComponent(session),
+                "trade_type" to tradeType,
+                "payment" to paymentComponent(currentPrice),
+            ),
+        )
+    }
+
     private fun modeComponent(session: CreationSession): Component =
         messages.render(template.state(if (session.existingRecord == null) "create-mode" else "edit-mode"))
 
@@ -390,13 +362,6 @@ class CreationGuiController(
 
     private fun unitPrice(session: CreationSession): Double =
         session.customUnitPrice ?: prices.unitPrice(session.product.type)
-
-    private fun parsePrice(input: String): Double? {
-        val value = input.toBigDecimalOrNull() ?: return null
-        if (value <= BigDecimal.ZERO || value > BigDecimal("1000000000")) return null
-        if (value.stripTrailingZeros().scale() > 2) return null
-        return prices.normalize(value.setScale(2, RoundingMode.HALF_UP).toDouble())
-    }
 
     private fun encode(item: ItemStack): String = Base64.getEncoder().encodeToString(item.serializeAsBytes())
 

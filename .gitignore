@@ -96,6 +96,9 @@ $RECYCLE.BIN/
 *.lnk
 
 target/
+*.db
+*.db-shm
+*.db-wal
 
 pom.xml.tag
 pom.xml.releaseBackup
