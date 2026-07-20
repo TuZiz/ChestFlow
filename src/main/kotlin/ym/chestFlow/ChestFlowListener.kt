@@ -59,8 +59,9 @@ class ChestFlowListener(
         }
         if (!event.action.isRightClick) return
         val chest = block.state as? Chest ?: return
+        if (isNativeFramePlacement(event.player.inventory.itemInMainHand.type)) return
         if (current == null) {
-            if (event.player.isSneaking) {
+            if (shouldStartShopCreation(event.player.isSneaking, !event.player.inventory.itemInMainHand.type.isAir)) {
                 event.isCancelled = true
                 event.player.sendMessage(
                     miniMessage.deserialize(
@@ -88,15 +89,11 @@ class ChestFlowListener(
             return
         }
 
-        if (event.player.isSneaking) {
+        val product = event.player.inventory.itemInMainHand
+        if (shouldStartShopCreation(event.player.isSneaking, !product.type.isAir)) {
             event.isCancelled = true
             if (!event.player.hasPermission("chestflow.create")) {
                 current.messages.send(event.player, "permission.create")
-                return
-            }
-            val product = event.player.inventory.itemInMainHand
-            if (product.type.isAir) {
-                current.messages.send(event.player, "shop.hand-empty")
                 return
             }
             current.gui.open(event.player, key, product.clone())
@@ -235,6 +232,12 @@ internal fun isShopSignInteraction(action: Action, sneaking: Boolean): Boolean =
 
 internal fun isShopSignEditEntry(action: Action, sneaking: Boolean, owner: Boolean): Boolean =
     owner && isShopSignInteraction(action, sneaking) && action.isRightClick
+
+internal fun shouldStartShopCreation(sneaking: Boolean, holdingProduct: Boolean): Boolean =
+    sneaking && holdingProduct
+
+internal fun isNativeFramePlacement(material: Material): Boolean =
+    material == Material.ITEM_FRAME || material == Material.GLOW_ITEM_FRAME
 
 internal enum class ShopChestInteraction { OPEN_CONTAINER, BLOCK, OPEN_TRADE_GUI }
 
