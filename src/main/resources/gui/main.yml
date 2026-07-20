@@ -1,0 +1,69 @@
+Schema-Version: 5
+Title: "<#2D3436>▎ <gradient:#55EFC4:#00B894><bold><mode>箱子商店</bold></gradient>"
+
+Shape:
+  - "####T###P"
+  - "#   M   #"
+  - "# C D X #"
+  - "#########"
+
+States:
+  sell: "<#55EFC4>出售模式"
+  buy: "<#74B9FF>收购模式"
+  no-product: "<#FF7675>尚未选择商品"
+  create-mode: "创建"
+  edit-mode: "编辑"
+  unavailable: "<#FF7675>✘ 暂不可用"
+
+Elements:
+  '#':
+    material: GRAY_STAINED_GLASS_PANE
+    name: " "
+    action: NONE
+  'T':
+    material: PAPER
+    name: "<#00CEC9>✦ 交易商品"
+    lore:
+      - "<#636E72> ▊ <#B2BEC3>交易商品：<#FFFFFF><item>"
+    action: NONE
+  'M':
+    material: EMERALD
+    sell-material: EMERALD
+    buy-material: HOPPER
+    name: "<#00CEC9>✦ 交易模式 · <trade_type>"
+    lore:
+      - "<#636E72> ▊ <#B2BEC3>当前模式：<#FFFFFF><trade_type>"
+      - " "
+      - "<#74B9FF>▸ 点击切换出售 / 收购"
+    action: TOGGLE_TRADE_TYPE
+  'P':
+    material: SUNFLOWER
+    name: "<#A29BFE>✎ 设置商品单价"
+    lore:
+      - "<#636E72> ▊ <#B2BEC3>系统推荐价：<#FFFFFF><recommended_price>"
+      - "<#636E72> ▊ <#B2BEC3>当前商品单价：<#FFFFFF><price>"
+      - " "
+      - "<#A29BFE>▸ 点击后在聊天中输入自定义单价"
+    action: EDIT_PRICE
+  'C':
+    material: LIME_CONCRETE
+    name: "<#55EFC4><bold>✔ 确认<mode>商店"
+    pending-name: "<#FDCB6E>↻ 正在保存..."
+    lore:
+      - "<#636E72> ▊ <#B2BEC3>检查商品、模式与单价后确认<mode>"
+    action: CONFIRM
+  'D':
+    material: RED_CONCRETE
+    name: "<#FF7675><bold>🗑 删除商店"
+    pending-name: "<#FDCB6E>↻ 正在删除..."
+    lore:
+      - "<#636E72> ▊ <#B2BEC3>删除商店登记和商店牌子"
+      - "<#636E72> ▊ <#B2BEC3>箱子与箱内物品会保留"
+      - "<#FF7675>▸ 此操作无法撤销"
+    action: DELETE_SHOP
+  'X':
+    material: BARRIER
+    name: "<#FF7675><bold>✘ 取消创建"
+    lore:
+      - "<#636E72> ▊ <#B2BEC3>放弃当前配置并关闭菜单"
+    action: CANCEL

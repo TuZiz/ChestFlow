@@ -1,0 +1,20 @@
+name: ChestFlow
+version: '${version}'
+
+main: ym.chestFlow.ChestFlow
+api-version: '26.1'
+folia-supported: true
+depend: [ProtocolLib]
+softdepend: [Vault]
+
+authors: [ ymxc ]
+permissions:
+  chestflow.create:
+    description: 允许创建箱子商店
+    default: true
+  chestflow.trade:
+    description: 允许使用箱子商店
+    default: true
+  chestflow.remove:
+    description: 允许移除自己的箱子商店
+    default: true

@@ -1,0 +1,63 @@
+Schema-Version: 6
+Title: "<#2D3436>▎ <trade_type><#DFE6E9>商店 <#636E72>· <#FFFFFF><item>"
+
+Shape:
+  - "########E"
+  - "# D I A #"
+  - "#  C X  #"
+  - "#########"
+
+States:
+  sell: "<#55EFC4>出售"
+  buy: "<#74B9FF>收购"
+  unavailable: "<#FF7675>暂不可用"
+
+Elements:
+  '#':
+    material: GRAY_STAINED_GLASS_PANE
+    name: " "
+    action: NONE
+  'E':
+    material: CRAFTING_TABLE
+    name: "<#FDCB6E><bold>⚙ 编辑商店"
+    lore:
+      - "<#636E72> ▊ <#B2BEC3>进入店主编辑界面"
+      - "<#FDCB6E>▸ 仅店主右键商店牌子时显示"
+    action: OPEN_EDIT
+  'I':
+    material: PAPER
+    name: "<#55EFC4>✦ <item>"
+    lore:
+      - "<#636E72> ▊ <#B2BEC3>店主：<#FFFFFF><owner>"
+      - "<#636E72> ▊ <#B2BEC3>交易类型：<#FFFFFF><trade_type>"
+      - "<#636E72> ▊ <#B2BEC3>商品单价：<#FFFFFF><unit_payment>"
+      - "<#636E72> ▊ <#B2BEC3>本次数量：<#FFFFFF><quantity>"
+      - "<#636E72> ▊ <#B2BEC3>本次总价：<#FFFFFF><payment>"
+  'D':
+    material: RED_DYE
+    name: "<#FF7675><bold>− 减少数量"
+    lore:
+      - "<#636E72> ▊ <#B2BEC3>当前数量：<#FFFFFF><quantity>"
+      - "<#FF7675>▸ 点击减少 1 个，最低 <min_quantity> 个"
+    action: PURCHASE_DECREASE
+  'A':
+    material: LIME_DYE
+    name: "<#55EFC4><bold>＋ 增加数量"
+    lore:
+      - "<#636E72> ▊ <#B2BEC3>当前数量：<#FFFFFF><quantity>"
+      - "<#55EFC4>▸ 点击增加 1 个，最高 <max_quantity> 个"
+    action: PURCHASE_INCREASE
+  'C':
+    material: LIME_CONCRETE
+    name: "<#55EFC4><bold>✔ 确认交易"
+    lore:
+      - "<#636E72> ▊ <#B2BEC3>交易数量：<#FFFFFF><quantity>"
+      - "<#636E72> ▊ <#B2BEC3>结算总价：<#FFFFFF><payment>"
+      - "<#55EFC4>▸ 点击确认并执行本次交易"
+    action: PURCHASE_CONFIRM
+  'X':
+    material: BARRIER
+    name: "<#FF7675><bold>✘ 取消"
+    lore:
+      - "<#636E72> ▊ <#B2BEC3>关闭购买菜单"
+    action: PURCHASE_CANCEL

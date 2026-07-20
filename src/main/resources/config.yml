@@ -1,0 +1,35 @@
+# ChestFlow 主配置
+# 修改后需要重启服务器才能重新加载。
+
+pricing:
+  # 未在 material-prices 中单独配置的材料，将使用此单位参考价。
+# 金币推荐价会使用该价格体系进行计算。
+  default-unit-price: 1.0
+
+  # 材料单位参考价，材料名必须使用 Bukkit Material 的英文大写名称。
+  # 可按相同格式继续添加或删除材料；价格必须大于 0。
+  material-prices:
+    DIAMOND: 100.0
+    EMERALD: 80.0
+    GOLD_INGOT: 20.0
+    IRON_INGOT: 8.0
+    COAL: 2.0
+    REDSTONE: 1.5
+
+hologram:
+  # 是否显示箱子上方的 ProtocolLib 客户端商品全息图。
+  enabled: true
+
+  # 玩家距离商店多少格以内可以看到全息图，允许范围 8-64。
+  view-distance: 32.0
+
+  # 实时库存与可见范围刷新间隔，单位为游戏 tick，允许范围 5-200。
+  refresh-ticks: 20
+
+  # 悬浮商品距离箱子中心的高度，单位为方块，允许范围 0.05-1.5。
+  item-height: 0.30
+
+  animation:
+    # 是否使用 QuickShop 风格的客户端掉落物动画：原生旋转并轻微上下浮动。
+    # 动画完全由客户端渲染，不会持续发送移动数据包。
+    enabled: true
