@@ -2,11 +2,10 @@ Schema-Version: 5
 Title: "<#2D3436>▎ <gradient:#55EFC4:#00B894><bold><mode>箱子商店</bold></gradient>"
 
 Shape:
-  - "####T###P"
-  - "#   M   #"
+  - "P###T###M"
   - "#       #"
-  - "# C D X #"
-  - "#########"
+  - "# C   X #"
+  - "########D"
 
 States:
   sell: "<#55EFC4>出售模式"
